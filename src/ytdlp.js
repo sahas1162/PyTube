@@ -277,7 +277,33 @@ function startDownloadJob({ url, type, quality, format, title }, onProgress) {
 }
 
 /**
- * Fetches recent videos for a channel URL, @handle, or search query.
+ * Resolves a plain channel name to its YouTube /videos URL using YouTube's channel search filter.
+ */
+async function resolveChannelVideosUrl(query) {
+  try {
+    const searchUrl = `https://www.youtube.com/results?search_query=${encodeURIComponent(
+      query
+    )}&sp=EgIQAg%3D%3D`;
+    const res = await fetch(searchUrl, {
+      headers: {
+        'User-Agent':
+          'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
+        'Accept-Language': 'en-US,en;q=0.9',
+      },
+    });
+    const html = await res.text();
+    const match = html.match(/"channelRenderer":\{"channelId":"(UC[a-zA-Z0-9_-]+)"/);
+    if (match && match[1]) {
+      return `https://www.youtube.com/channel/${match[1]}/videos`;
+    }
+  } catch {
+    // Fall back to search if resolution fails
+  }
+  return null;
+}
+
+/**
+ * Fetches recent videos for a channel URL, @handle, or channel name.
  */
 async function getChannelVideos(query, limit = 5) {
   const ytDlp = await ensureYtDlp();
@@ -293,7 +319,7 @@ async function getChannelVideos(query, limit = 5) {
   } else if (trimmed.startsWith('@')) {
     target = `https://www.youtube.com/${trimmed}/videos`;
   } else {
-    target = `ytsearch${limit}:${trimmed}`;
+    target = (await resolveChannelVideosUrl(trimmed)) || `ytsearch${limit}:${trimmed}`;
   }
 
   const args = [
