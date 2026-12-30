@@ -1,4 +1,7 @@
 const API_STORAGE_KEY = 'pytube_api_base';
+// After deploying your backend (e.g. to Render/Railway), paste its URL here:
+// Example: const DEFAULT_API_BASE = 'https://pytube-api.onrender.com';
+const DEFAULT_API_BASE = '';
 
 const els = {
   urlInput: document.getElementById('urlInput'),
@@ -39,7 +42,23 @@ let activeEventSource = null;
 function getApiBase() {
   const saved = (localStorage.getItem(API_STORAGE_KEY) || '').trim().replace(/\/+$/, '');
   if (saved) return saved;
-  return '';
+  return DEFAULT_API_BASE.trim().replace(/\/+$/, '');
+}
+
+async function readJsonResponse(res) {
+  const text = await res.text();
+  if (!text) {
+    throw new Error(
+      'Backend API not reachable (empty response). Set your Node server URL in ⚙ Server Settings.'
+    );
+  }
+  try {
+    return JSON.parse(text);
+  } catch {
+    throw new Error(
+      'Backend API returned an invalid response. Set your Node server URL in ⚙ Server Settings.'
+    );
+  }
 }
 
 function apiUrl(path) {
@@ -116,7 +135,7 @@ async function fetchVideoInfo() {
 
   try {
     const res = await fetch(apiUrl(`/api/info?url=${encodeURIComponent(url)}`));
-    const data = await res.json();
+    const data = await readJsonResponse(res);
     if (!res.ok) {
       throw new Error(data.error || 'Could not fetch video info.');
     }
@@ -179,7 +198,7 @@ async function startDownload() {
       body: JSON.stringify(payload),
     });
 
-    const data = await res.json();
+    const data = await readJsonResponse(res);
     if (!res.ok || !data.jobId) {
       throw new Error(data.error || 'Failed to start download.');
     }
