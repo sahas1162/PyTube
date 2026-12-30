@@ -51,22 +51,21 @@ function stopConvertProgress() {
   }
 }
 
-function startConvertProgress() {
+function startConvertProgress(durationSeconds) {
   if (convertTimer) return;
   const startedAt = Date.now();
-  let pct = 0;
+  const estimatedSec = Math.max(8, Math.min(90, (Number(durationSeconds) || 180) * 0.025));
   els.progressPercent.textContent = '0%';
   els.progressFill.style.width = '0%';
 
   convertTimer = setInterval(() => {
-    const elapsedSec = Math.floor((Date.now() - startedAt) / 1000);
-    // Smoothly approach 95% without stalling at 99%
-    pct = Math.min(95, pct + (95 - pct) * 0.08);
-    const rounded = Math.round(pct);
-    els.progressPercent.textContent = `${rounded}%`;
-    els.progressFill.style.width = `${rounded}%`;
-    els.progressMeta.textContent = `Elapsed: ${elapsedSec}s`;
-  }, 400);
+    const elapsedSec = (Date.now() - startedAt) / 1000;
+    // Smooth exponential approach toward 99% scaled by video duration
+    const pct = Math.min(99, Math.round(99 * (1 - Math.exp(-elapsedSec / estimatedSec))));
+    els.progressPercent.textContent = `${pct}%`;
+    els.progressFill.style.width = `${pct}%`;
+    els.progressMeta.textContent = `Elapsed: ${Math.floor(elapsedSec)}s`;
+  }, 300);
 }
 
 function getApiBase() {
@@ -380,7 +379,7 @@ async function startDownload() {
         els.progressMeta.textContent = parts.join(' • ');
       } else if (update.status === 'processing') {
         els.progressLabel.textContent = update.message || 'Converting...';
-        startConvertProgress();
+        startConvertProgress(currentInfo?.duration);
       } else if (update.status === 'ready') {
         stopConvertProgress();
         els.progressLabel.textContent = 'Download starting!';
