@@ -99,6 +99,10 @@ function getCommonYtDlpArgs() {
   const args = [
     '--no-playlist',
     '--no-warnings',
+    '--js-runtimes',
+    'node',
+    '--remote-components',
+    'ejs:github',
   ];
 
   const cookiesContent = process.env.YOUTUBE_COOKIES;
