@@ -52,16 +52,37 @@ function getApiBase() {
 async function readJsonResponse(res) {
   const text = await res.text();
   if (!text) {
-    throw new Error(
-      'Backend API not reachable (empty response). Set your Node server URL in ⚙ Server Settings.'
+    const err = new Error(
+      `Backend API not reachable (HTTP ${res.status}, empty response). Check your Node server or ⚙ Server Settings.`
     );
+    err.retryable = res.status >= 502 || res.status === 0;
+    throw err;
   }
   try {
     return JSON.parse(text);
   } catch {
-    throw new Error(
-      'Backend API returned an invalid response. Set your Node server URL in ⚙ Server Settings.'
+    const err = new Error(
+      `Backend API returned an invalid response (HTTP ${res.status}). Check your Node server or ⚙ Server Settings.`
     );
+    err.retryable = res.status >= 502;
+    throw err;
+  }
+}
+
+async function fetchApiJson(path, options = {}, onRetry = null) {
+  const url = apiUrl(path);
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      const res = await fetch(url, options);
+      const data = await readJsonResponse(res);
+      return { res, data };
+    } catch (err) {
+      const isNetworkOrWake =
+        attempt === 0 && (err.retryable || err.name === 'TypeError');
+      if (!isNetworkOrWake) throw err;
+      if (onRetry) onRetry();
+      await new Promise((r) => setTimeout(r, 3000));
+    }
   }
 }
 
@@ -197,8 +218,11 @@ async function loadVideoByUrl(url) {
   els.progressBox.classList.add('hidden');
 
   try {
-    const res = await fetch(apiUrl(`/api/info?url=${encodeURIComponent(url)}`));
-    const data = await readJsonResponse(res);
+    const { res, data } = await fetchApiJson(
+      `/api/info?url=${encodeURIComponent(url)}`,
+      {},
+      () => setStatus('Server is waking up, retrying...')
+    );
     if (!res.ok) {
       throw new Error(data.error || 'Could not fetch video info.');
     }
@@ -240,8 +264,11 @@ async function fetchVideoInfo() {
   els.progressBox.classList.add('hidden');
 
   try {
-    const res = await fetch(apiUrl(`/api/channel?query=${encodeURIComponent(input)}&limit=5`));
-    const data = await readJsonResponse(res);
+    const { res, data } = await fetchApiJson(
+      `/api/channel?query=${encodeURIComponent(input)}&limit=5`,
+      {},
+      () => setStatus('Server is waking up, retrying...')
+    );
     if (!res.ok) {
       throw new Error(data.error || 'Could not fetch channel videos.');
     }
@@ -290,13 +317,17 @@ async function startDownload() {
   els.progressMeta.textContent = '';
 
   try {
-    const res = await fetch(apiUrl('/api/prepare'), {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(payload),
-    });
-
-    const data = await readJsonResponse(res);
+    const { res, data } = await fetchApiJson(
+      '/api/prepare',
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      },
+      () => {
+        els.progressLabel.textContent = 'Server waking up, retrying...';
+      }
+    );
     if (!res.ok || !data.jobId) {
       throw new Error(data.error || 'Failed to start download.');
     }
@@ -486,3 +517,6 @@ els.resetApiBtn.addEventListener('click', () => {
   els.apiBaseInput.value = '';
   closeSettings();
 });
+
+// Pre-warm backend on page load (helps wake sleeping cloud instances like Render free tier)
+fetch(apiUrl('/api/health')).catch(() => {});
