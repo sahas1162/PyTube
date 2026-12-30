@@ -1,0 +1,9 @@
+{
+  "appId": "com.pytube.app",
+  "appName": "PyTube",
+  "webDir": "public",
+  "server": {
+    "androidScheme": "https",
+    "cleartext": true
+  }
+}
