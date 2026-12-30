@@ -66,8 +66,12 @@ app.get('/api/info', async (req, res) => {
     res.json(info);
   } catch (err) {
     console.error('[api/info] Error:', err.message);
+    const lines = String(err.message || '').split(/\r?\n/);
+    const ytdlpError = lines.find((l) => l.includes('ERROR:')) || lines[0] || '';
     res.status(500).json({
-      error: 'Failed to fetch video info. Make sure the video is public and the link is valid.',
+      error: ytdlpError
+        ? `Failed to fetch video info: ${ytdlpError}`
+        : 'Failed to fetch video info. Make sure the video is public and the link is valid.',
     });
   }
 });

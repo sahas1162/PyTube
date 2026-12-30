@@ -93,16 +93,33 @@ function formatDuration(seconds) {
 }
 
 /**
+ * Returns common yt-dlp arguments, including optional cookies from YOUTUBE_COOKIES env var.
+ */
+function getCommonYtDlpArgs() {
+  const args = [
+    '--no-playlist',
+    '--no-warnings',
+    '--extractor-args',
+    'youtube:player_client=android,web',
+  ];
+
+  const cookiesContent = process.env.YOUTUBE_COOKIES;
+  if (cookiesContent && cookiesContent.trim()) {
+    fs.mkdirSync(TMP_DIR, { recursive: true });
+    const cookiesPath = path.join(TMP_DIR, 'cookies.txt');
+    fs.writeFileSync(cookiesPath, cookiesContent, 'utf8');
+    args.push('--cookies', cookiesPath);
+  }
+
+  return args;
+}
+
+/**
  * Fetches video metadata and available quality options.
  */
 async function getVideoInfo(url) {
   const ytDlp = await ensureYtDlp();
-  const stdout = await ytDlp.execPromise([
-    url,
-    '--dump-single-json',
-    '--no-playlist',
-    '--no-warnings',
-  ]);
+  const stdout = await ytDlp.execPromise([url, '--dump-single-json', ...getCommonYtDlpArgs()]);
 
   const info = JSON.parse(stdout);
   const formats = Array.isArray(info.formats) ? info.formats : [];
@@ -163,7 +180,7 @@ function startDownloadJob({ url, type, quality, format, title }, onProgress) {
   const expectedFile = path.join(TMP_DIR, `${jobId}.${targetExt}`);
   const safeName = `${sanitizeFilename(title)}.${targetExt}`;
 
-  const args = [url, '--no-playlist', '--newline', '-o', outputTemplate];
+  const args = [url, ...getCommonYtDlpArgs(), '--newline', '-o', outputTemplate];
 
   if (ffmpegPath) {
     args.push('--ffmpeg-location', ffmpegPath);
