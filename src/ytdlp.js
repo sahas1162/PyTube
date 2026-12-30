@@ -236,7 +236,7 @@ function startDownloadJob({ url, type, quality, format, title }, onProgress) {
           if (onProgress) {
             onProgress({
               status: 'processing',
-              percent: 99,
+              percent: 0,
               message: isAudio ? 'Converting audio...' : 'Merging video & audio...',
             });
           }

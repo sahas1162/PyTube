@@ -42,6 +42,32 @@ const els = {
 let currentType = 'video';
 let currentInfo = null;
 let activeEventSource = null;
+let convertTimer = null;
+
+function stopConvertProgress() {
+  if (convertTimer) {
+    clearInterval(convertTimer);
+    convertTimer = null;
+  }
+}
+
+function startConvertProgress() {
+  if (convertTimer) return;
+  const startedAt = Date.now();
+  let pct = 0;
+  els.progressPercent.textContent = '0%';
+  els.progressFill.style.width = '0%';
+
+  convertTimer = setInterval(() => {
+    const elapsedSec = Math.floor((Date.now() - startedAt) / 1000);
+    // Smoothly approach 95% without stalling at 99%
+    pct = Math.min(95, pct + (95 - pct) * 0.08);
+    const rounded = Math.round(pct);
+    els.progressPercent.textContent = `${rounded}%`;
+    els.progressFill.style.width = `${rounded}%`;
+    els.progressMeta.textContent = `Elapsed: ${elapsedSec}s`;
+  }, 400);
+}
 
 function getApiBase() {
   const saved = (localStorage.getItem(API_STORAGE_KEY) || '').trim().replace(/\/+$/, '');
@@ -300,6 +326,7 @@ async function startDownload() {
     activeEventSource.close();
     activeEventSource = null;
   }
+  stopConvertProgress();
 
   const payload = {
     url: els.urlInput.value.trim(),
@@ -339,12 +366,12 @@ async function startDownload() {
       const update = JSON.parse(event.data);
       const pct = typeof update.percent === 'number' ? Math.round(update.percent) : null;
 
-      if (pct !== null) {
-        els.progressPercent.textContent = `${pct}%`;
-        els.progressFill.style.width = `${pct}%`;
-      }
-
       if (update.status === 'downloading') {
+        stopConvertProgress();
+        if (pct !== null) {
+          els.progressPercent.textContent = `${pct}%`;
+          els.progressFill.style.width = `${pct}%`;
+        }
         els.progressLabel.textContent = 'Downloading...';
         const parts = [];
         if (update.totalSize) parts.push(`Size: ${update.totalSize}`);
@@ -352,9 +379,10 @@ async function startDownload() {
         if (update.eta) parts.push(`ETA: ${update.eta}`);
         els.progressMeta.textContent = parts.join(' • ');
       } else if (update.status === 'processing') {
-        els.progressLabel.textContent = update.message || 'Processing...';
-        els.progressMeta.textContent = 'Almost done...';
+        els.progressLabel.textContent = update.message || 'Converting...';
+        startConvertProgress();
       } else if (update.status === 'ready') {
+        stopConvertProgress();
         els.progressLabel.textContent = 'Download starting!';
         els.progressPercent.textContent = '100%';
         els.progressFill.style.width = '100%';
@@ -364,6 +392,7 @@ async function startDownload() {
         activeEventSource = null;
         triggerFileDownload(update.downloadUrl, update.fileName);
       } else if (update.status === 'error') {
+        stopConvertProgress();
         els.progressLabel.textContent = 'Error';
         els.progressMeta.textContent = update.message || 'Download failed.';
         els.downloadBtn.disabled = false;
@@ -373,6 +402,7 @@ async function startDownload() {
     };
 
     evtSource.onerror = () => {
+      stopConvertProgress();
       if (els.downloadBtn.disabled) {
         els.progressLabel.textContent = 'Connection lost';
         els.downloadBtn.disabled = false;
