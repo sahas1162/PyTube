@@ -33,22 +33,32 @@
 
       <main class="container">
         <section class="card search-card">
-          <label for="urlInput" class="field-label">YouTube Link</label>
-          <div class="input-row">
-            <input
-              id="urlInput"
-              type="url"
-              inputmode="url"
-              placeholder="https://www.youtube.com/watch?v=..."
-              autocomplete="off"
-              spellcheck="false"
-            />
-            <button id="pasteBtn" class="btn btn-ghost" type="button">Paste</button>
+          <label for="urlInput" class="field-label">YouTube Link or Channel / Video Name</label>
+          <div class="input-wrap">
+            <div class="input-row">
+              <input
+                id="urlInput"
+                type="text"
+                placeholder="Search channel/video name or paste YouTube link"
+                autocomplete="off"
+                spellcheck="false"
+              />
+              <button id="pasteBtn" class="btn btn-ghost" type="button">Paste</button>
+            </div>
+            <div id="suggestBox" class="suggest-box hidden" role="listbox"></div>
           </div>
           <button id="fetchBtn" class="btn btn-primary btn-full" type="button">
-            Fetch Video Info
+            Search / Fetch Info
           </button>
           <p id="statusMsg" class="status-msg hidden" role="status"></p>
+        </section>
+
+        <section id="channelCard" class="card channel-card hidden">
+          <div class="channel-header">
+            <h2 id="channelHeading">Recent Videos</h2>
+            <span class="channel-hint">Tap a video to download</span>
+          </div>
+          <div id="channelList" class="channel-list"></div>
         </section>
 
         <section id="resultCard" class="card result-card hidden">

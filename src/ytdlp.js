@@ -99,8 +99,6 @@ function getCommonYtDlpArgs() {
   const args = [
     '--no-playlist',
     '--no-warnings',
-    '--extractor-args',
-    'youtube:player_client=android,web',
   ];
 
   const cookiesContent = process.env.YOUTUBE_COOKIES;
@@ -119,7 +117,12 @@ function getCommonYtDlpArgs() {
  */
 async function getVideoInfo(url) {
   const ytDlp = await ensureYtDlp();
-  const stdout = await ytDlp.execPromise([url, '--dump-single-json', ...getCommonYtDlpArgs()]);
+  const stdout = await ytDlp.execPromise([
+    url,
+    '--dump-single-json',
+    '--ignore-no-formats-error',
+    ...getCommonYtDlpArgs(),
+  ]);
 
   const info = JSON.parse(stdout);
   const formats = Array.isArray(info.formats) ? info.formats : [];
@@ -270,6 +273,66 @@ function startDownloadJob({ url, type, quality, format, title }, onProgress) {
 }
 
 /**
+ * Fetches recent videos for a channel URL, @handle, or search query.
+ */
+async function getChannelVideos(query, limit = 5) {
+  const ytDlp = await ensureYtDlp();
+  const trimmed = String(query || '').trim();
+  if (!trimmed) {
+    throw new Error('Please provide a channel name, @handle, or channel URL.');
+  }
+
+  let target;
+  if (/^https?:\/\//i.test(trimmed)) {
+    const cleanUrl = trimmed.replace(/\/+$/, '');
+    target = /\/(videos|streams|shorts)$/i.test(cleanUrl) ? cleanUrl : `${cleanUrl}/videos`;
+  } else if (trimmed.startsWith('@')) {
+    target = `https://www.youtube.com/${trimmed}/videos`;
+  } else {
+    target = `ytsearch${limit}:${trimmed}`;
+  }
+
+  const args = [
+    target,
+    '--flat-playlist',
+    '--playlist-end',
+    String(limit),
+    '--dump-single-json',
+    '--no-warnings',
+  ];
+
+  const stdout = await ytDlp.execPromise(args);
+  const data = JSON.parse(stdout);
+  const entries = Array.isArray(data.entries) ? data.entries : [];
+
+  return {
+    channelName: data.channel || data.uploader || data.title || trimmed,
+    videos: entries
+      .filter((e) => e && e.id)
+      .slice(0, limit)
+      .map((e) => {
+        const videoUrl =
+          e.webpage_url || e.url?.startsWith('http')
+            ? e.webpage_url || e.url
+            : `https://www.youtube.com/watch?v=${e.id}`;
+        const thumb =
+          (Array.isArray(e.thumbnails) && e.thumbnails.length
+            ? e.thumbnails[e.thumbnails.length - 1].url
+            : '') || `https://i.ytimg.com/vi/${e.id}/hqdefault.jpg`;
+
+        return {
+          id: e.id,
+          title: e.title || 'Untitled Video',
+          url: videoUrl,
+          thumbnail: thumb,
+          durationFormatted: formatDuration(e.duration),
+          uploader: e.uploader || e.channel || data.channel || data.uploader || '',
+        };
+      }),
+  };
+}
+
+/**
  * Removes temporary files older than maxAgeMs.
  */
 function cleanupOldTempFiles(maxAgeMs = 30 * 60 * 1000) {
@@ -292,6 +355,7 @@ module.exports = {
   ensureYtDlp,
   isValidYouTubeUrl,
   getVideoInfo,
+  getChannelVideos,
   startDownloadJob,
   cleanupOldTempFiles,
   TMP_DIR,

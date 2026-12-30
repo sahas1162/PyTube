@@ -6,6 +6,7 @@ const {
   ensureYtDlp,
   isValidYouTubeUrl,
   getVideoInfo,
+  getChannelVideos,
   startDownloadJob,
   cleanupOldTempFiles,
 } = require('./src/ytdlp');
@@ -72,6 +73,49 @@ app.get('/api/info', async (req, res) => {
       error: ytdlpError
         ? `Failed to fetch video info: ${ytdlpError}`
         : 'Failed to fetch video info. Make sure the video is public and the link is valid.',
+    });
+  }
+});
+
+app.get('/api/suggest', async (req, res) => {
+  const q = String(req.query.q || '').trim();
+  if (!q) {
+    return res.json({ suggestions: [] });
+  }
+
+  try {
+    const url = `https://suggestqueries.google.com/complete/search?client=firefox&ds=yt&q=${encodeURIComponent(
+      q
+    )}`;
+    const response = await fetch(url);
+    const data = await response.json();
+    const list = Array.isArray(data?.[1]) ? data[1].slice(0, 6) : [];
+    res.json({ suggestions: list });
+  } catch (err) {
+    console.error('[api/suggest] Error:', err.message);
+    res.json({ suggestions: [] });
+  }
+});
+
+app.get('/api/channel', async (req, res) => {
+  const query = String(req.query.query || '').trim();
+  const limit = Math.min(Math.max(Number.parseInt(req.query.limit, 10) || 5, 1), 10);
+
+  if (!query) {
+    return res.status(400).json({ error: 'Please enter a channel name or @handle.' });
+  }
+
+  try {
+    const result = await getChannelVideos(query, limit);
+    res.json(result);
+  } catch (err) {
+    console.error('[api/channel] Error:', err.message);
+    const lines = String(err.message || '').split(/\r?\n/);
+    const ytdlpError = lines.find((l) => l.includes('ERROR:')) || lines[0] || '';
+    res.status(500).json({
+      error: ytdlpError
+        ? `Failed to fetch channel videos: ${ytdlpError}`
+        : 'Failed to fetch channel videos.',
     });
   }
 });

@@ -104,6 +104,7 @@ body {
 }
 
 input[type='url'],
+input[type='text'],
 select {
   width: 100%;
   background: var(--surface-2);
@@ -117,6 +118,7 @@ select {
 }
 
 input[type='url']:focus,
+input[type='text']:focus,
 select:focus {
   border-color: var(--primary);
 }
@@ -370,4 +372,125 @@ select:focus {
 
 .hidden {
   display: none !important;
+}
+
+.channel-header {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.channel-header h2 {
+  font-size: 1rem;
+}
+
+.channel-hint {
+  font-size: 0.78rem;
+  color: var(--muted);
+}
+
+.channel-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.channel-item {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  width: 100%;
+  text-align: left;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 8px;
+  color: var(--text);
+  cursor: pointer;
+  transition: border-color 0.2s, transform 0.1s;
+}
+
+.channel-item:hover {
+  border-color: var(--primary);
+}
+
+.channel-item:active {
+  transform: scale(0.99);
+}
+
+.channel-item img {
+  width: 112px;
+  height: 63px;
+  object-fit: cover;
+  border-radius: 8px;
+  flex-shrink: 0;
+  background: #000;
+}
+
+.channel-item-info {
+  min-width: 0;
+  flex: 1;
+}
+
+.channel-item-title {
+  font-size: 0.88rem;
+  font-weight: 600;
+  line-height: 1.3;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  margin-bottom: 4px;
+}
+
+.channel-item-meta {
+  font-size: 0.75rem;
+  color: var(--muted);
+}
+
+.input-wrap {
+  position: relative;
+}
+
+.suggest-box {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: calc(100% - 6px);
+  z-index: 30;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  overflow: hidden;
+  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.45);
+}
+
+.suggest-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  text-align: left;
+  background: transparent;
+  border: none;
+  border-bottom: 1px solid rgba(40, 48, 71, 0.5);
+  color: var(--text);
+  padding: 10px 14px;
+  font-size: 0.9rem;
+  cursor: pointer;
+}
+
+.suggest-item:last-child {
+  border-bottom: none;
+}
+
+.suggest-item:hover {
+  background: var(--surface-2);
+}
+
+.suggest-icon {
+  color: var(--muted);
+  font-size: 0.82rem;
 }

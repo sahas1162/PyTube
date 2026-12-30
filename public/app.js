@@ -6,8 +6,12 @@ const DEFAULT_API_BASE = '';
 const els = {
   urlInput: document.getElementById('urlInput'),
   pasteBtn: document.getElementById('pasteBtn'),
+  suggestBox: document.getElementById('suggestBox'),
   fetchBtn: document.getElementById('fetchBtn'),
   statusMsg: document.getElementById('statusMsg'),
+  channelCard: document.getElementById('channelCard'),
+  channelHeading: document.getElementById('channelHeading'),
+  channelList: document.getElementById('channelList'),
   resultCard: document.getElementById('resultCard'),
   thumbImg: document.getElementById('thumbImg'),
   durationBadge: document.getElementById('durationBadge'),
@@ -121,13 +125,72 @@ function populateOptions(info) {
   }
 }
 
-async function fetchVideoInfo() {
-  const url = els.urlInput.value.trim();
-  if (!url) {
-    setStatus('Please paste a YouTube link first.', true);
+function isDirectVideoUrl(input) {
+  try {
+    const parsed = new URL(input.trim());
+    const host = parsed.hostname.replace(/^www\./, '').toLowerCase();
+    if (host === 'youtu.be') return parsed.pathname.length > 1;
+    if (host.includes('youtube.com')) {
+      return (
+        parsed.searchParams.has('v') ||
+        parsed.pathname.startsWith('/shorts/') ||
+        parsed.pathname.startsWith('/live/')
+      );
+    }
+    return false;
+  } catch {
+    return false;
+  }
+}
+
+function renderChannelVideos(data) {
+  els.channelHeading.textContent = data.channelName
+    ? `${data.channelName} — Recent Videos`
+    : 'Recent Videos';
+  els.channelList.innerHTML = '';
+
+  if (!data.videos || data.videos.length === 0) {
+    setStatus('No recent videos found for that channel.', true);
     return;
   }
 
+  for (const video of data.videos) {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'channel-item';
+
+    const img = document.createElement('img');
+    img.src = video.thumbnail || '';
+    img.alt = video.title;
+
+    const infoDiv = document.createElement('div');
+    infoDiv.className = 'channel-item-info';
+
+    const titleEl = document.createElement('div');
+    titleEl.className = 'channel-item-title';
+    titleEl.textContent = video.title;
+
+    const metaEl = document.createElement('div');
+    metaEl.className = 'channel-item-meta';
+    metaEl.textContent = [video.uploader, video.durationFormatted].filter(Boolean).join(' • ');
+
+    infoDiv.appendChild(titleEl);
+    infoDiv.appendChild(metaEl);
+    btn.appendChild(img);
+    btn.appendChild(infoDiv);
+
+    btn.addEventListener('click', () => {
+      els.urlInput.value = video.url;
+      loadVideoByUrl(video.url);
+    });
+
+    els.channelList.appendChild(btn);
+  }
+
+  els.channelCard.classList.remove('hidden');
+}
+
+async function loadVideoByUrl(url) {
   setStatus('Fetching video details...');
   els.fetchBtn.disabled = true;
   els.resultCard.classList.add('hidden');
@@ -149,8 +212,43 @@ async function fetchVideoInfo() {
     populateOptions(data);
     setStatus('');
     els.resultCard.classList.remove('hidden');
+    els.resultCard.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
   } catch (err) {
     setStatus(err.message || 'Failed to fetch video info.', true);
+  } finally {
+    els.fetchBtn.disabled = false;
+  }
+}
+
+async function fetchVideoInfo() {
+  const input = els.urlInput.value.trim();
+  if (!input) {
+    setStatus('Please paste a YouTube link or enter a channel name / @handle.', true);
+    return;
+  }
+
+  if (isDirectVideoUrl(input)) {
+    els.channelCard.classList.add('hidden');
+    await loadVideoByUrl(input);
+    return;
+  }
+
+  setStatus('Searching channel recent videos...');
+  els.fetchBtn.disabled = true;
+  els.channelCard.classList.add('hidden');
+  els.resultCard.classList.add('hidden');
+  els.progressBox.classList.add('hidden');
+
+  try {
+    const res = await fetch(apiUrl(`/api/channel?query=${encodeURIComponent(input)}&limit=5`));
+    const data = await readJsonResponse(res);
+    if (!res.ok) {
+      throw new Error(data.error || 'Could not fetch channel videos.');
+    }
+    setStatus('');
+    renderChannelVideos(data);
+  } catch (err) {
+    setStatus(err.message || 'Failed to fetch channel videos.', true);
   } finally {
     els.fetchBtn.disabled = false;
   }
@@ -271,9 +369,88 @@ els.pasteBtn.addEventListener('click', async () => {
   }
 });
 
-els.fetchBtn.addEventListener('click', fetchVideoInfo);
+let suggestTimer = null;
+
+function hideSuggestions() {
+  els.suggestBox.classList.add('hidden');
+  els.suggestBox.innerHTML = '';
+}
+
+function renderSuggestions(items) {
+  if (!items || items.length === 0) {
+    hideSuggestions();
+    return;
+  }
+
+  els.suggestBox.innerHTML = '';
+  for (const text of items) {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'suggest-item';
+    btn.setAttribute('role', 'option');
+
+    const icon = document.createElement('span');
+    icon.className = 'suggest-icon';
+    icon.textContent = '🔍';
+
+    const label = document.createElement('span');
+    label.textContent = text;
+
+    btn.appendChild(icon);
+    btn.appendChild(label);
+    btn.addEventListener('click', () => {
+      els.urlInput.value = text;
+      hideSuggestions();
+      fetchVideoInfo();
+    });
+
+    els.suggestBox.appendChild(btn);
+  }
+
+  els.suggestBox.classList.remove('hidden');
+}
+
+els.urlInput.addEventListener('input', () => {
+  const q = els.urlInput.value.trim();
+  if (suggestTimer) clearTimeout(suggestTimer);
+
+  if (q.length < 2 || /^https?:\/\//i.test(q) || q.startsWith('@')) {
+    hideSuggestions();
+    return;
+  }
+
+  suggestTimer = setTimeout(async () => {
+    try {
+      const res = await fetch(apiUrl(`/api/suggest?q=${encodeURIComponent(q)}`));
+      if (!res.ok) return;
+      const data = await res.json();
+      if (els.urlInput.value.trim() === q) {
+        renderSuggestions(data.suggestions);
+      }
+    } catch {
+      // Ignore autocomplete network errors
+    }
+  }, 250);
+});
+
+els.fetchBtn.addEventListener('click', () => {
+  hideSuggestions();
+  fetchVideoInfo();
+});
+
 els.urlInput.addEventListener('keydown', (e) => {
-  if (e.key === 'Enter') fetchVideoInfo();
+  if (e.key === 'Enter') {
+    hideSuggestions();
+    fetchVideoInfo();
+  } else if (e.key === 'Escape') {
+    hideSuggestions();
+  }
+});
+
+document.addEventListener('click', (e) => {
+  if (!els.suggestBox.contains(e.target) && e.target !== els.urlInput) {
+    hideSuggestions();
+  }
 });
 
 els.tabVideo.addEventListener('click', () => switchTab('video'));
