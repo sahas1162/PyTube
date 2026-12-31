@@ -99,14 +99,16 @@ app.get('/api/suggest', async (req, res) => {
 
 app.get('/api/channel', async (req, res) => {
   const query = String(req.query.query || '').trim();
-  const limit = Math.min(Math.max(Number.parseInt(req.query.limit, 10) || 5, 1), 10);
+  const limit = Math.min(Math.max(Number.parseInt(req.query.limit, 10) || 5, 1), 20);
+  const offset = Math.max(0, Number.parseInt(req.query.offset, 10) || 0);
+  const channelOnly = req.query.channelOnly === 'true' || req.query.channelOnly === '1';
 
   if (!query) {
     return res.status(400).json({ error: 'Please enter a channel name or @handle.' });
   }
 
   try {
-    const result = await getChannelVideos(query, limit);
+    const result = await getChannelVideos(query, limit, offset, channelOnly);
     res.json(result);
   } catch (err) {
     console.error('[api/channel] Error:', err.message);

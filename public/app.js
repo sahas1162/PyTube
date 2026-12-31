@@ -7,11 +7,13 @@ const els = {
   urlInput: document.getElementById('urlInput'),
   pasteBtn: document.getElementById('pasteBtn'),
   suggestBox: document.getElementById('suggestBox'),
+  channelOnlyCheck: document.getElementById('channelOnlyCheck'),
   fetchBtn: document.getElementById('fetchBtn'),
   statusMsg: document.getElementById('statusMsg'),
   channelCard: document.getElementById('channelCard'),
   channelHeading: document.getElementById('channelHeading'),
   channelList: document.getElementById('channelList'),
+  loadMoreBtn: document.getElementById('loadMoreBtn'),
   resultCard: document.getElementById('resultCard'),
   thumbImg: document.getElementById('thumbImg'),
   durationBadge: document.getElementById('durationBadge'),
@@ -43,6 +45,7 @@ let currentType = 'video';
 let currentInfo = null;
 let activeEventSource = null;
 let convertTimer = null;
+let channelState = { query: '', offset: 0, channelOnly: false };
 
 function stopConvertProgress() {
   if (convertTimer) {
@@ -189,14 +192,24 @@ function isDirectVideoUrl(input) {
   }
 }
 
-function renderChannelVideos(data) {
-  els.channelHeading.textContent = data.channelName
-    ? `${data.channelName} — Recent Videos`
-    : 'Recent Videos';
-  els.channelList.innerHTML = '';
+function renderChannelVideos(data, append = false) {
+  if (!append) {
+    els.channelHeading.textContent = data.channelUrl
+      ? `${data.channelName} — Recent Videos`
+      : `Related Videos — "${data.channelName}"`;
+    els.channelList.innerHTML = '';
+    channelState.offset = 0;
+  }
+
+  if (data.channelUrl) {
+    channelState.query = data.channelUrl;
+  }
 
   if (!data.videos || data.videos.length === 0) {
-    setStatus('No recent videos found for that channel.', true);
+    if (!append) {
+      setStatus('No recent videos found for that channel.', true);
+    }
+    els.loadMoreBtn.classList.add('hidden');
     return;
   }
 
@@ -233,7 +246,35 @@ function renderChannelVideos(data) {
     els.channelList.appendChild(btn);
   }
 
+  channelState.offset += data.videos.length;
+  els.loadMoreBtn.classList.toggle('hidden', !data.hasMore);
   els.channelCard.classList.remove('hidden');
+}
+
+async function loadMoreChannelVideos() {
+  if (!channelState.query) return;
+
+  els.loadMoreBtn.disabled = true;
+  els.loadMoreBtn.textContent = 'Loading...';
+
+  try {
+    const { res, data } = await fetchApiJson(
+      `/api/channel?query=${encodeURIComponent(channelState.query)}&limit=5&offset=${channelState.offset}&channelOnly=${channelState.channelOnly}`,
+      {},
+      () => {
+        els.loadMoreBtn.textContent = 'Server waking up...';
+      }
+    );
+    if (!res.ok) {
+      throw new Error(data.error || 'Could not load more videos.');
+    }
+    renderChannelVideos(data, true);
+  } catch (err) {
+    setStatus(err.message || 'Failed to load more videos.', true);
+  } finally {
+    els.loadMoreBtn.disabled = false;
+    els.loadMoreBtn.textContent = 'Load More Videos';
+  }
 }
 
 async function loadVideoByUrl(url) {
@@ -289,8 +330,10 @@ async function fetchVideoInfo() {
   els.progressBox.classList.add('hidden');
 
   try {
+    const channelOnly = Boolean(els.channelOnlyCheck.checked);
+    channelState = { query: input, offset: 0, channelOnly };
     const { res, data } = await fetchApiJson(
-      `/api/channel?query=${encodeURIComponent(input)}&limit=5`,
+      `/api/channel?query=${encodeURIComponent(input)}&limit=5&offset=0&channelOnly=${channelOnly}`,
       {},
       () => setStatus('Server is waking up, retrying...')
     );
@@ -298,7 +341,7 @@ async function fetchVideoInfo() {
       throw new Error(data.error || 'Could not fetch channel videos.');
     }
     setStatus('');
-    renderChannelVideos(data);
+    renderChannelVideos(data, false);
   } catch (err) {
     setStatus(err.message || 'Failed to fetch channel videos.', true);
   } finally {
@@ -430,10 +473,24 @@ els.pasteBtn.addEventListener('click', async () => {
 });
 
 let suggestTimer = null;
+let activeSuggestIndex = -1;
 
 function hideSuggestions() {
+  activeSuggestIndex = -1;
   els.suggestBox.classList.add('hidden');
   els.suggestBox.innerHTML = '';
+}
+
+function updateActiveSuggestion() {
+  const items = els.suggestBox.querySelectorAll('.suggest-item');
+  items.forEach((item, idx) => {
+    const isActive = idx === activeSuggestIndex;
+    item.classList.toggle('active', isActive);
+    item.setAttribute('aria-selected', String(isActive));
+    if (isActive) {
+      els.urlInput.value = item.dataset.value || els.urlInput.value;
+    }
+  });
 }
 
 function renderSuggestions(items) {
@@ -442,12 +499,18 @@ function renderSuggestions(items) {
     return;
   }
 
+  activeSuggestIndex = -1;
   els.suggestBox.innerHTML = '';
   for (const text of items) {
-    const btn = document.createElement('button');
-    btn.type = 'button';
-    btn.className = 'suggest-item';
-    btn.setAttribute('role', 'option');
+    const row = document.createElement('div');
+    row.className = 'suggest-item';
+    row.dataset.value = text;
+    row.setAttribute('role', 'option');
+    row.setAttribute('aria-selected', 'false');
+
+    const mainBtn = document.createElement('button');
+    mainBtn.type = 'button';
+    mainBtn.className = 'suggest-main';
 
     const icon = document.createElement('span');
     icon.className = 'suggest-icon';
@@ -456,15 +519,30 @@ function renderSuggestions(items) {
     const label = document.createElement('span');
     label.textContent = text;
 
-    btn.appendChild(icon);
-    btn.appendChild(label);
-    btn.addEventListener('click', () => {
+    mainBtn.appendChild(icon);
+    mainBtn.appendChild(label);
+    mainBtn.addEventListener('click', () => {
       els.urlInput.value = text;
       hideSuggestions();
       fetchVideoInfo();
     });
 
-    els.suggestBox.appendChild(btn);
+    const fillBtn = document.createElement('button');
+    fillBtn.type = 'button';
+    fillBtn.className = 'suggest-fill';
+    fillBtn.textContent = '↖';
+    fillBtn.title = 'Fill search box';
+    fillBtn.setAttribute('aria-label', `Fill "${text}" into search box`);
+    fillBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      els.urlInput.value = `${text} `;
+      els.urlInput.focus();
+      els.urlInput.dispatchEvent(new Event('input'));
+    });
+
+    row.appendChild(mainBtn);
+    row.appendChild(fillBtn);
+    els.suggestBox.appendChild(row);
   }
 
   els.suggestBox.classList.remove('hidden');
@@ -499,7 +577,22 @@ els.fetchBtn.addEventListener('click', () => {
 });
 
 els.urlInput.addEventListener('keydown', (e) => {
-  if (e.key === 'Enter') {
+  const items = els.suggestBox.querySelectorAll('.suggest-item');
+  const isOpen = !els.suggestBox.classList.contains('hidden') && items.length > 0;
+
+  if (e.key === 'ArrowDown' && isOpen) {
+    e.preventDefault();
+    activeSuggestIndex = (activeSuggestIndex + 1) % items.length;
+    updateActiveSuggestion();
+  } else if (e.key === 'ArrowUp' && isOpen) {
+    e.preventDefault();
+    activeSuggestIndex = activeSuggestIndex <= 0 ? items.length - 1 : activeSuggestIndex - 1;
+    updateActiveSuggestion();
+  } else if (e.key === 'Enter') {
+    if (isOpen && activeSuggestIndex >= 0 && items[activeSuggestIndex]) {
+      e.preventDefault();
+      els.urlInput.value = items[activeSuggestIndex].dataset.value || els.urlInput.value;
+    }
     hideSuggestions();
     fetchVideoInfo();
   } else if (e.key === 'Escape') {
@@ -516,6 +609,7 @@ document.addEventListener('click', (e) => {
 els.tabVideo.addEventListener('click', () => switchTab('video'));
 els.tabAudio.addEventListener('click', () => switchTab('audio'));
 els.downloadBtn.addEventListener('click', startDownload);
+els.loadMoreBtn.addEventListener('click', loadMoreChannelVideos);
 
 // Settings modal
 function openSettings() {

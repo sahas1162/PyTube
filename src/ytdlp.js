@@ -303,62 +303,75 @@ async function resolveChannelVideosUrl(query) {
 }
 
 /**
- * Fetches recent videos for a channel URL, @handle, or channel name.
+ * Fetches videos for a channel URL/@handle, resolved channel (when channelOnly), or general YouTube search.
  */
-async function getChannelVideos(query, limit = 5) {
+async function getChannelVideos(query, limit = 5, offset = 0, channelOnly = false) {
   const ytDlp = await ensureYtDlp();
   const trimmed = String(query || '').trim();
   if (!trimmed) {
     throw new Error('Please provide a channel name, @handle, or channel URL.');
   }
 
-  let target;
+  const safeOffset = Math.max(0, Number.parseInt(offset, 10) || 0);
+  const safeLimit = Math.min(Math.max(1, Number.parseInt(limit, 10) || 5), 20);
+
+  let target = null;
   if (/^https?:\/\//i.test(trimmed)) {
     const cleanUrl = trimmed.replace(/\/+$/, '');
     target = /\/(videos|streams|shorts)$/i.test(cleanUrl) ? cleanUrl : `${cleanUrl}/videos`;
   } else if (trimmed.startsWith('@')) {
     target = `https://www.youtube.com/${trimmed}/videos`;
-  } else {
-    target = (await resolveChannelVideosUrl(trimmed)) || `ytsearch${limit}:${trimmed}`;
+  } else if (channelOnly) {
+    target = (await resolveChannelVideosUrl(trimmed)) || null;
   }
 
+  const isUrlTarget = Boolean(target);
+  const fetchCount = safeLimit + 1;
   const args = [
-    target,
+    isUrlTarget ? target : `ytsearch${safeOffset + fetchCount}:${trimmed}`,
     '--flat-playlist',
-    '--playlist-end',
-    String(limit),
     '--dump-single-json',
     '--no-warnings',
   ];
 
+  if (isUrlTarget) {
+    args.push('--playlist-start', String(safeOffset + 1));
+    args.push('--playlist-end', String(safeOffset + fetchCount));
+  }
+
   const stdout = await ytDlp.execPromise(args);
   const data = JSON.parse(stdout);
-  const entries = Array.isArray(data.entries) ? data.entries : [];
+  const entries = (Array.isArray(data.entries) ? data.entries : []).filter((e) => e && e.id);
+  const pageEntries = isUrlTarget
+    ? entries.slice(0, safeLimit)
+    : entries.slice(safeOffset, safeOffset + safeLimit);
+  const hasMore = isUrlTarget
+    ? entries.length > safeLimit
+    : entries.length > safeOffset + safeLimit;
 
   return {
     channelName: data.channel || data.uploader || data.title || trimmed,
-    videos: entries
-      .filter((e) => e && e.id)
-      .slice(0, limit)
-      .map((e) => {
-        const videoUrl =
-          e.webpage_url || e.url?.startsWith('http')
-            ? e.webpage_url || e.url
-            : `https://www.youtube.com/watch?v=${e.id}`;
-        const thumb =
-          (Array.isArray(e.thumbnails) && e.thumbnails.length
-            ? e.thumbnails[e.thumbnails.length - 1].url
-            : '') || `https://i.ytimg.com/vi/${e.id}/hqdefault.jpg`;
+    channelUrl: isUrlTarget ? target : null,
+    hasMore,
+    videos: pageEntries.map((e) => {
+      const videoUrl =
+        e.webpage_url || e.url?.startsWith('http')
+          ? e.webpage_url || e.url
+          : `https://www.youtube.com/watch?v=${e.id}`;
+      const thumb =
+        (Array.isArray(e.thumbnails) && e.thumbnails.length
+          ? e.thumbnails[e.thumbnails.length - 1].url
+          : '') || `https://i.ytimg.com/vi/${e.id}/hqdefault.jpg`;
 
-        return {
-          id: e.id,
-          title: e.title || 'Untitled Video',
-          url: videoUrl,
-          thumbnail: thumb,
-          durationFormatted: formatDuration(e.duration),
-          uploader: e.uploader || e.channel || data.channel || data.uploader || '',
-        };
-      }),
+      return {
+        id: e.id,
+        title: e.title || 'Untitled Video',
+        url: videoUrl,
+        thumbnail: thumb,
+        durationFormatted: formatDuration(e.duration),
+        uploader: e.uploader || e.channel || data.channel || data.uploader || '',
+      };
+    }),
   };
 }
 

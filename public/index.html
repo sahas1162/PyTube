@@ -47,6 +47,10 @@
             </div>
             <div id="suggestBox" class="suggest-box hidden" role="listbox"></div>
           </div>
+          <label class="checkbox-row">
+            <input id="channelOnlyCheck" type="checkbox" />
+            <span>Channel-specific search only (latest uploads from channel)</span>
+          </label>
           <button id="fetchBtn" class="btn btn-primary btn-full" type="button">
             Search / Fetch Info
           </button>
@@ -59,6 +63,9 @@
             <span class="channel-hint">Tap a video to download</span>
           </div>
           <div id="channelList" class="channel-list"></div>
+          <button id="loadMoreBtn" class="btn btn-ghost btn-full load-more-btn hidden" type="button">
+            Load More Videos
+          </button>
         </section>
 
         <section id="resultCard" class="card result-card hidden">

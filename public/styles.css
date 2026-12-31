@@ -450,6 +450,28 @@ select:focus {
   color: var(--muted);
 }
 
+.load-more-btn {
+  margin-top: 12px;
+}
+
+.checkbox-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 12px;
+  font-size: 0.85rem;
+  color: var(--muted);
+  cursor: pointer;
+  user-select: none;
+}
+
+.checkbox-row input[type='checkbox'] {
+  width: 16px;
+  height: 16px;
+  accent-color: var(--primary);
+  cursor: pointer;
+}
+
 .input-wrap {
   position: relative;
 }
@@ -470,24 +492,59 @@ select:focus {
 .suggest-item {
   display: flex;
   align-items: center;
-  gap: 10px;
   width: 100%;
-  text-align: left;
-  background: transparent;
-  border: none;
   border-bottom: 1px solid rgba(40, 48, 71, 0.5);
-  color: var(--text);
-  padding: 10px 14px;
-  font-size: 0.9rem;
-  cursor: pointer;
 }
 
 .suggest-item:last-child {
   border-bottom: none;
 }
 
-.suggest-item:hover {
+.suggest-item:hover,
+.suggest-item.active {
   background: var(--surface-2);
+}
+
+.suggest-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  text-align: left;
+  background: transparent;
+  border: none;
+  color: var(--text);
+  padding: 10px 8px 10px 14px;
+  font-size: 0.9rem;
+  cursor: pointer;
+}
+
+.suggest-main span:last-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.suggest-fill {
+  background: transparent;
+  border: none;
+  color: var(--muted);
+  padding: 10px 14px;
+  font-size: 1rem;
+  line-height: 1;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.suggest-fill:hover {
+  color: var(--text);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .suggest-fill {
+    display: none;
+  }
 }
 
 .suggest-icon {
